@@ -9,7 +9,7 @@ const { listModels, availableModels, testKey, invalidatePool, poolStatus, lastMo
 const { publicUrlFromRequest } = require('../util/url');
 const crypto = require('crypto');
 const { get, set, getAll, getJson, setJson } = require('../db/settings');
-const { row, rows, run } = require('../db/index');
+const { row, rows, run, tx } = require('../db/index');
 const workspace = require('../project/workspace');
 const graphify = require('../graphify/index');
 const path = require('path');
@@ -240,6 +240,79 @@ function setup(app) {
       initial: await prompts.initialPrompt(taskId, req.params.id),
       resume: prompts.resumePrompt(taskId, req.params.id),
     };
+  }));
+
+  // Extension heartbeat: keeps a busy Claude worker from being falsely marked possibly_stopped
+  // while Claude is actively generating/thinking in the browser.
+  app.post('/api/workers/:id/heartbeat', wrap(async req => {
+    const w = workers.getWorker(req.params.id);
+    if (!w) throw new Error('Worker not found');
+    const state = String(req.body?.state || 'idle');
+    if (state === 'generating') {
+      const updated = workers.recordActivity(req.params.id, 'browser:generating');
+      return { ok: true, worker: updated };
+    }
+    if (['available', 'connected'].includes(w.status)) {
+      run(`UPDATE workers SET last_seen=datetime('now') WHERE id=?`, req.params.id);
+    }
+    return { ok: true, worker: workers.getWorker(req.params.id) };
+  }));
+
+  // Extension-confirmed exhaustion handoff: puts this worker in cooldown, strands its task to
+  // waiting_resume, and notifies other open Chrome profiles via SSE.
+  app.post('/api/workers/:id/handoff', wrap(async req => {
+    const w = workers.getWorker(req.params.id);
+    if (!w) throw new Error('Worker not found');
+    const cooldownMinutes = Math.min(1440, Math.max(5, Number(req.body?.cooldownMinutes) || 300));
+    const reason = String(req.body?.reason || 'Claude usage limit confirmed by extension').slice(0, 200);
+    const prevTaskId = w.current_task || null;
+    const updated = workers.setCooldown(req.params.id, cooldownMinutes);
+    run(`UPDATE workers SET notes=? WHERE id=?`, reason, req.params.id);
+    emit('worker:handoff', { fromWorkerId: req.params.id, fromWorkerName: w.name, taskId: prevTaskId, reason, cooldownMinutes });
+    return { ok: true, worker: workers.getWorker(req.params.id) || updated, strandedTaskId: prevTaskId };
+  }));
+
+  // Atomic handoff claim for an open, available Chrome profile extension.
+  app.post('/api/workers/:id/claim-handoff', wrap(async req => {
+    const workerId = req.params.id;
+    const includeNew = !!req.body?.includeNew;
+    workers.listAvailable(); // expires any finished cooldowns first
+    const activeProj = workspace.resolveProject(null, { create: false });
+    const statuses = includeNew ? ['waiting_resume', 'waiting_worker', 'ready', 'created'] : ['waiting_resume'];
+    const ph = statuses.map(() => '?').join(',');
+
+    const claimed = tx(() => {
+      const w = workers.getWorker(workerId);
+      if (!w) throw new Error('Worker not found');
+      if (!['available', 'connected'].includes(w.status) || w.current_task) return null;
+      if (w.cooldown_until && Date.parse(w.cooldown_until.replace(' ', 'T') + 'Z') > Date.now()) return null;
+
+      // Prefer waiting_resume first, then active project, then priority & creation order.
+      const order = `ORDER BY CASE WHEN status='waiting_resume' THEN 0 ELSE 1 END,
+                              CASE WHEN project_id=? THEN 0 ELSE 1 END,
+                              priority ASC, created_at ASC LIMIT 1`;
+      const cand = row(
+        `SELECT * FROM tasks WHERE status IN (${ph}) AND worker_id IS NULL ${order}`,
+        ...statuses, activeProj ? activeProj.id : ''
+      );
+      if (!cand) return null;
+      const prevStatus = cand.status;
+      const r = run(`UPDATE tasks SET status='assigned', worker_id=?, updated_at=datetime('now')
+                     WHERE id=? AND worker_id IS NULL AND status IN (${ph})`, workerId, cand.id, ...statuses);
+      if (!r.changes) return null;
+      run(`UPDATE workers SET status='working', current_task=?, last_seen=datetime('now'), stalled_at=NULL, notes=NULL WHERE id=?`,
+        cand.id, workerId);
+      return { task: tasks.getTask(cand.id), isResume: prevStatus === 'waiting_resume' };
+    });
+
+    if (!claimed) return { claimed: false };
+    workers.clearStalledOwners(claimed.task.id, workerId);
+    emit('task:assigned', { id: claimed.task.id, workerId });
+    emit('worker:updated', { id: workerId, status: 'working', currentTask: claimed.task.id, reason: 'claimed handoff' });
+    const prompt = claimed.isResume
+      ? prompts.resumePrompt(claimed.task.id, workerId)
+      : await prompts.initialPrompt(claimed.task.id, workerId);
+    return { claimed: true, task: claimed.task, prompt, isResume: claimed.isResume };
   }));
 
   // ── Tasks ─────────────────────────────────────────────────────────────────

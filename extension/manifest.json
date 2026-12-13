@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Agent Hub Auto-Handoff",
+  "version": "1.0.0",
+  "description": "Keeps active Claude workers alive during long commands, confirms usage-limit exhaustion, and automatically hands off tasks to the next open Claude Chrome profile.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "alarms",
+    "notifications"
+  ],
+  "host_permissions": [
+    "https://claude.ai/*",
+    "https://*.onrender.com/*",
+    "http://localhost:*/*",
+    "http://127.0.0.1:*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://claude.ai/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Agent Hub Auto-Handoff"
+  }
+}

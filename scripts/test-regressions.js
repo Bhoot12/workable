@@ -378,6 +378,54 @@ function httpRequest(urlStr, opts = {}) {
   const listAfter = bundles.list().find(b => b.code === createdBundle.code);
   ok('repeated bundles.list() preserves bundle metadata on unchanged files', !!listBefore && listAfter?.files === listBefore.files);
 
+  section('6. Extension heartbeat, handoff & atomic claim');
+  run(`UPDATE tasks SET status='cancelled' WHERE status='waiting_resume'`);
+  const wA = workers.create('ExtWorkerA');
+  const wB = workers.create('ExtWorkerB');
+  const wC = workers.create('ExtWorkerC');
+  workers.markAvailable(wB.id);
+  workers.markAvailable(wC.id);
+  const extTask = tasks.create({ projectId: proj.id, title: 'Ext Handoff Task', description: 'Verify extension handoff', objective: 'Obj', acceptance: 'Acc' });
+  tasks.assign(extTask.id, wA.id);
+  run(`UPDATE workers SET status='possibly_stopped', stalled_at=datetime('now'), last_tool='read_file' WHERE id=?`, wA.id);
+  run(`UPDATE tasks SET status='waiting_resume', worker_id=NULL WHERE id=?`, extTask.id);
+
+  // Heartbeat with state=generating recovers possibly_stopped worker if task is still unclaimed
+  const hbRes = await httpRequest(`${baseUrl}/api/workers/${wA.id}/heartbeat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ state: 'generating' }),
+  });
+  ok('extension heartbeat generating recovers possibly_stopped worker', hbRes.status === 200 && hbRes.json?.worker?.status === 'working' && tasks.getTask(extTask.id)?.worker_id === wA.id, JSON.stringify(hbRes.json));
+
+  // Extension-confirmed exhaustion puts worker A in cooldown and strands task to waiting_resume
+  const hoRes = await httpRequest(`${baseUrl}/api/workers/${wA.id}/handoff`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: '5-hour limit reached', cooldownMinutes: 120 }),
+  });
+  const afterHoWorker = workers.getWorker(wA.id);
+  const afterHoTask = tasks.getTask(extTask.id);
+  ok('extension handoff puts worker in cooldown and strands task', hoRes.status === 200 && afterHoWorker?.status === 'cooldown' && afterHoTask?.status === 'waiting_resume' && afterHoTask?.worker_id === null, JSON.stringify(hoRes.json));
+
+  // Worker B claims atomically; Worker C gets claimed: false
+  const claimB = await httpRequest(`${baseUrl}/api/workers/${wB.id}/claim-handoff`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ includeNew: false }),
+  });
+  const claimC = await httpRequest(`${baseUrl}/api/workers/${wC.id}/claim-handoff`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ includeNew: false }),
+  });
+  ok('extension claim-handoff atomically assigns stranded task to Worker B with resume prompt', claimB.status === 200 && claimB.json?.claimed === true && claimB.json?.isResume === true && claimB.json?.task?.id === extTask.id && /resume_task/.test(claimB.json?.prompt || ''), JSON.stringify(claimB.json));
+  ok('second simultaneous worker claim returns claimed: false', claimC.status === 200 && claimC.json?.claimed === false, JSON.stringify(claimC.json));
+
+  // Verify extension manifest is valid JSON
+  const extManifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
+  ok('extension manifest.json is valid MV3', extManifest.manifest_version === 3 && Array.isArray(extManifest.content_scripts), JSON.stringify(extManifest));
+
   apiServer.close();
 
   // Malformed Origin header on booted src/index.js must return 403 (not 500)

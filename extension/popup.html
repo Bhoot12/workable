@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Agent Hub Auto-Handoff</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --accent: #4f46e5;
+      --text: #0f172a;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 344px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      font-size: 12.5px;
+      padding: 14px;
+    }
+    .head { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+    .mark {
+      width: 24px; height: 24px; border-radius: 7px;
+      background: linear-gradient(135deg, #4f46e5 0%, #2563eb 100%);
+      color: #fff; font-weight: 800; font-size: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .title { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+    .sub { font-size: 11px; color: var(--muted); }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-bottom: 10px;
+    }
+    label { display: block; font-size: 11px; font-weight: 600; color: #475569; margin-bottom: 3px; }
+    input[type="text"], input[type="password"], input[type="number"], select {
+      width: 100%;
+      padding: 6px 9px;
+      border: 1px solid #cbd5e1;
+      border-radius: 7px;
+      font-size: 12.5px;
+      background: #fff;
+      color: var(--text);
+    }
+    .row { display: flex; gap: 7px; align-items: center; }
+    .chk { display: flex; align-items: center; gap: 7px; font-size: 12px; color: #334155; cursor: pointer; }
+    button {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); border-color: #4338ca; color: #fff; }
+    button.danger { color: #b91c1c; border-color: #fecaca; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .status {
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: #475569;
+      background: #f1f5f9;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .err { color: #b91c1c; font-size: 11.5px; margin-top: 2px; }
+    .ok { color: #15803d; font-size: 11.5px; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div class="mark">A</div>
+    <div>
+      <div class="title">Agent Hub Auto-Handoff</div>
+      <div class="sub">Heartbeat + limit-confirmed switching</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div>
+      <label for="hubUrl">Agent Hub URL</label>
+      <input id="hubUrl" type="text" placeholder="https://workable-hub.onrender.com" />
+    </div>
+    <div>
+      <label for="adminKey">Admin Password</label>
+      <input id="adminKey" type="password" placeholder="Admin password" />
+    </div>
+    <div class="row">
+      <button id="connectBtn" type="button" style="flex:1">Connect &amp; Load Workers</button>
+    </div>
+    <div>
+      <label for="workerId">Worker for this Chrome Profile</label>
+      <select id="workerId">
+        <option value="">Select worker…</option>
+      </select>
+    </div>
+    <div>
+      <label for="cooldownMinutes">Cooldown on limit (minutes)</label>
+      <input id="cooldownMinutes" type="number" min="5" max="1440" value="300" />
+    </div>
+    <label class="chk"><input id="enabled" type="checkbox" checked /> Enable auto-heartbeat &amp; handoff</label>
+    <label class="chk"><input id="autoSend" type="checkbox" checked /> Auto-send continuation prompt</label>
+    <label class="chk"><input id="autoClaimNew" type="checkbox" /> Also claim brand-new unassigned tasks</label>
+    <div class="row">
+      <button id="saveBtn" type="button" class="primary" style="flex:1">Save</button>
+      <button id="checkBtn" type="button">Check now</button>
+    </div>
+    <button id="handoffBtn" type="button" class="danger">Force handoff now (test)</button>
+    <div id="msg"></div>
+  </div>
+
+  <div class="status" id="stateBox">Not connected yet.</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
