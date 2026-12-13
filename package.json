@@ -1,0 +1,27 @@
+{
+  "name": "agent-hub",
+  "version": "1.0.0",
+  "description": "Gemini-supervised multi-Claude coding agent with persistent task handoff via MCP",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "setup": "node scripts/setup.js",
+    "test": "node -r ./scripts/test-support/shims.js scripts/test-keyrotation.js && node -r ./scripts/test-support/shims.js scripts/test-bundles.js && node -r ./scripts/test-support/shims.js scripts/test.js && node -r ./scripts/test-support/shims.js scripts/test-v2.js && node -r ./scripts/test-support/shims.js scripts/test-restore.js && node -r ./scripts/test-support/shims.js scripts/test-attachments.js && node -r ./scripts/test-support/shims.js scripts/test-fixes.js && node -r ./scripts/test-support/shims.js scripts/test-graphify8.js && node -r ./scripts/test-support/shims.js scripts/test-project-zip-import.js && node -r ./scripts/test-support/shims.js scripts/test-regressions.js",
+    "setup:graphify": "node scripts/setup-graphify.js",
+    "test:handoff": "node -r ./scripts/test-support/shims.js scripts/test-handoff-e2e.js",
+    "test:restore": "node -r ./scripts/test-support/shims.js scripts/test-restore.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.12.1",
+    "better-sqlite3": "^9.6.0",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "node-fetch": "^2.7.0",
+    "uuid": "^10.0.0",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
