@@ -184,9 +184,11 @@ function ToastHost() {
 }
 
 function Badge({ color, children }) {
-  const colors = { green: '#16a34a', yellow: '#b45309', red: '#dc2626', blue: '#2563eb', gray: '#6b7280', orange: '#c2410c' };
+  const colors = { green: '#15803d', yellow: '#b45309', red: '#b91c1c', blue: '#4338ca', gray: '#475569', orange: '#c2410c' };
+  const bgs = { green: '#f0fdf4', yellow: '#fffbeb', red: '#fef2f2', blue: '#eef2ff', gray: '#f1f5f9', orange: '#fff7ed' };
+  const bds = { green: '#bbf7d0', yellow: '#fde68a', red: '#fecaca', blue: '#c7d2fe', gray: '#e2e8f0', orange: '#fed7aa' };
   return h('span', {
-    style: { background: (colors[color] || colors.gray) + '14', color: colors[color] || colors.gray, borderRadius: 4, padding: '1px 7px', fontSize: 11, fontWeight: 500, whiteSpace: 'nowrap' }
+    style: { background: bgs[color] || bgs.gray, color: colors[color] || colors.gray, border: '1px solid ' + (bds[color] || bds.gray), borderRadius: 999, padding: '2px 9px', fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', lineHeight: 1.4 }
   }, children);
 }
 
@@ -201,25 +203,33 @@ function statusColor(s) {
 
 function Btn({ onClick, children, variant = 'default', small, disabled, style }) {
   const styles = {
-    default: { background: '#ffffff', border: '1px solid #d1d5db', color: '#111827' },
-    primary: { background: '#2563eb', border: '1px solid #1d4ed8', color: '#fff' },
+    default: { background: '#ffffff', border: '1px solid #cbd5e1', color: '#0f172a', boxShadow: '0 1px 2px rgba(15,23,42,.04)' },
+    primary: { background: '#4f46e5', border: '1px solid #4338ca', color: '#ffffff', boxShadow: '0 1px 3px rgba(79,70,229,.25)' },
     danger: { background: '#ffffff', border: '1px solid #fecaca', color: '#b91c1c' },
-    ghost: { background: 'transparent', border: 'none', color: '#4b5563' },
-    success: { background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534' },
+    ghost: { background: 'transparent', border: '1px solid transparent', color: '#475569' },
+    success: { background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#15803d' },
   };
   return h('button', {
     onClick, disabled,
-    style: { ...styles[variant], borderRadius: 6, padding: small ? '3px 9px' : '6px 12px', fontSize: 12.5, fontWeight: 500, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, ...style }
+    style: { ...styles[variant], borderRadius: 8, padding: small ? '4px 10px' : '7px 14px', fontSize: small ? 12 : 13, fontWeight: 500, cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.5 : 1, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 5, ...style }
   }, children);
 }
 
+function PanelHead({ title, subtitle, action }) {
+  return h('div', { className: 'panel-head' },
+    h('div', null,
+      h('div', { className: 'panel-title' }, title),
+      subtitle && h('div', { className: 'panel-sub' }, subtitle)),
+    action);
+}
+
 function Card({ title, children, action, style }) {
-  return h('div', { style: { background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 8, overflow: 'hidden', ...style } },
-    (title || action) && h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '9px 14px', borderBottom: '1px solid #e5e7eb', background: '#fafafa' } },
-      title && h('div', { style: { fontSize: 12.5, fontWeight: 600, color: '#111827' } }, title),
+  return h('div', { className: 'ah-card', style },
+    (title || action) && h('div', { className: 'ah-card-head' },
+      title && h('div', { className: 'ah-card-title' }, title),
       action
     ),
-    h('div', { style: { padding: 14 } }, children)
+    h('div', { className: 'ah-card-body' }, children)
   );
 }
 
@@ -240,19 +250,20 @@ function CopyBtn({ text, label = 'Copy' }) {
 
 // ── Dashboard panel ───────────────────────────────────────────────────────────
 function DashboardPanel({ data, onNavigate }) {
-  if (!data) return h('div', { style: { color: '#6b7280', padding: 32, textAlign: 'center' } }, 'Loading…');
+  if (!data) return h('div', { style: { color: '#64748b', padding: 32, textAlign: 'center' } }, 'Loading…');
   const { project, workers, tasks, recentEvents, setup } = data;
-  const stat = (label, val, color = '#111827') =>
-    h('div', { style: { background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 14px', textAlign: 'left' } },
-      h('div', { style: { fontSize: 22, fontWeight: 600, color } }, val ?? '—'),
-      h('div', { style: { fontSize: 12, color: '#6b7280', marginTop: 2 } }, label)
+  const stat = (label, val, color = '#0f172a') =>
+    h('div', { className: 'ah-stat' },
+      h('div', { style: { fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', color } }, val ?? '—'),
+      h('div', { style: { fontSize: 12, color: '#64748b', marginTop: 3, fontWeight: 500 } }, label)
     );
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
-    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 12 } },
-      stat('Workers Total', workers?.total, '#2563eb'),
-      stat('Available', workers?.available, '#16a34a'),
-      stat('Active Tasks', tasks?.active, '#1d4ed8'),
-      stat('Completed', tasks?.completed, '#16a34a'),
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
+    h(PanelHead, { title: 'Overview', subtitle: 'Live workspace summary across Gemini, Claude workers, and tasks.' }),
+    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 12 } },
+      stat('Workers Total', workers?.total, '#4f46e5'),
+      stat('Available', workers?.available, '#15803d'),
+      stat('Active Tasks', tasks?.active, '#2563eb'),
+      stat('Completed', tasks?.completed, '#15803d'),
     ),
     setup && !(setup.gemini_keys > 0 && setup.claude_connected > 0 && setup.workers > 0) && h(Card, { title: 'Getting started' },
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
@@ -341,8 +352,8 @@ function StatusPopup({ align = 'right', onNavigate, dashboard, offline }) {
 
   return h('div', { ref: box, style: { position: 'relative', display: 'inline-block' } },
     h('button', { onClick: () => setOpen(o => !o), 'aria-expanded': open, 'aria-haspopup': 'dialog', title: 'What is going on right now',
-      style: { background: open ? '#2563eb14' : '#ffffff', border: '1px solid ' + (open ? '#2563eb' : '#e5e7eb'), color: '#111827', borderRadius: 6, padding: '4px 10px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 6 } },
-      h('span', { style: { color: dot, fontSize: 10 }, 'aria-hidden': true }, '●'), 'Live status'),
+      style: { background: open ? '#eef2ff' : '#ffffff', border: '1px solid ' + (open ? '#c7d2fe' : '#e2e8f0'), color: '#0f172a', borderRadius: 999, padding: '5px 12px', fontSize: 12, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 7, boxShadow: '0 1px 2px rgba(15,23,42,.04)' } },
+      h('span', { style: { color: dot, fontSize: 9, lineHeight: 1 }, 'aria-hidden': true }, '●'), 'Live status'),
     open && h('div', { role: 'dialog', 'aria-label': 'Live status',
       style: { position: 'absolute', top: 'calc(100% + 6px)', [align]: 0, width: 340, maxWidth: 'calc(100vw - 24px)', maxHeight: '75dvh', overflowY: 'auto', background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 10, boxShadow: '0 10px 30px rgba(17,24,39,.14)', zIndex: 40, textAlign: 'left' } },
       h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', borderBottom: '1px solid #e5e7eb' } },
@@ -404,20 +415,24 @@ function ChatHeader({ onNavigate, activeProject }) {
     loadModels();
   }
   const saved = m?.saved || '';
-  const problem = err || m?.error;
-  return h('div', { style: { borderBottom: '1px solid #e5e7eb', padding: '7px 16px', fontSize: 12, background: '#ffffff' } },
-    h('div', { style: { maxWidth: 1040, margin: '0 auto', width: '100%', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' } },
-      h('label', { htmlFor: 'chat-model', style: { color: '#4b5563' } }, 'Gemini model'),
-      h('select', { id: 'chat-model', value: saved, onChange: e => pick(e.target.value), style: { maxWidth: 240, minWidth: 0 } },
-        h('option', { value: '', disabled: true }, 'Select a model…'),
-        ...((m?.models || []).concat(saved && !(m?.models || []).includes(saved) ? [saved] : [])).map(x => h('option', { key: x, value: x }, x))),
-      h('span', { style: { color: '#4b5563' } }, 'Claude accounts'),
-      ws.length === 0 && h('span', { style: { color: '#b45309' } }, 'none connected yet — see Connect'),
-      ws.map(w => h('button', { key: w.id, onClick: () => onNavigate('workers'), title: w.current_task ? 'Working on a task' : (w.connected ? 'Connected' : 'Not connected'),
-        style: { background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 6, padding: '3px 8px', color: '#111827', display: 'flex', gap: 6, alignItems: 'center' } },
-        h('span', { style: { color: { green: '#16a34a', blue: '#2563eb', red: '#dc2626', yellow: '#b45309', gray: '#6b7280' }[statusColor(w.display_status)] } }, '●'), w.name, h('span', { style: { color: '#6b7280' } }, w.display_status))),
-      h('span', { style: { marginLeft: 'auto', color: '#4b5563' } }, activeProject ? `Project: ${activeProject.name}` : 'No project yet (created with your first task)'),
-      problem && h('div', { style: { flexBasis: '100%', color: '#b91c1c' } }, problem)));
+  // Suppress redundant "No Gemini API keys configured" in the toolbar when ChatPanel already shows the key banner.
+  const rawProblem = err || m?.error || '';
+  const problem = /No Gemini API keys/i.test(rawProblem) ? '' : rawProblem;
+  return h('div', { style: { borderBottom: '1px solid #e2e8f0', padding: '9px 20px', fontSize: 12, background: '#ffffff' } },
+    h('div', { style: { maxWidth: 1040, margin: '0 auto', width: '100%', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' } },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: 7 } },
+        h('label', { htmlFor: 'chat-model', style: { color: '#64748b', fontWeight: 500 } }, 'Model'),
+        h('select', { id: 'chat-model', value: saved, onChange: e => pick(e.target.value), style: { maxWidth: 230, minWidth: 0, padding: '4px 9px', fontSize: 12, borderRadius: 7 } },
+          h('option', { value: '', disabled: true }, 'Select a model…'),
+          ...((m?.models || []).concat(saved && !(m?.models || []).includes(saved) ? [saved] : [])).map(x => h('option', { key: x, value: x }, x)))),
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+        h('span', { style: { color: '#64748b', fontWeight: 500 } }, 'Claude'),
+        ws.length === 0 && h('button', { onClick: () => onNavigate('mcp'), style: { background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 999, padding: '2px 9px', color: '#92400e', fontSize: 11.5, fontWeight: 500 } }, 'None connected · Connect'),
+        ws.map(w => h('button', { key: w.id, onClick: () => onNavigate('workers'), title: w.current_task ? 'Working on a task' : (w.connected ? 'Connected' : 'Not connected'),
+          style: { background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 999, padding: '2px 9px', color: '#0f172a', fontSize: 11.5, fontWeight: 500, display: 'flex', gap: 5, alignItems: 'center' } },
+          h('span', { style: { color: { green: '#16a34a', blue: '#4f46e5', red: '#dc2626', yellow: '#b45309', gray: '#64748b' }[statusColor(w.display_status)], fontSize: 9 } }, '●'), w.name, h('span', { style: { color: '#64748b' } }, w.display_status)))),
+      h('span', { style: { marginLeft: 'auto', color: '#475569', background: '#f1f5f9', borderRadius: 999, padding: '3px 10px', fontSize: 11.5, fontWeight: 500 } }, activeProject ? `Project: ${activeProject.name}` : 'No active project'),
+      problem && h('div', { style: { flexBasis: '100%', color: '#b91c1c', fontSize: 12 } }, problem)));
 }
 
 const SUGGESTIONS = ['What can you help me with?', 'Build a simple to-do list app', 'What is the status of my tasks?'];
@@ -503,64 +518,67 @@ function ChatPanel({ onNavigate, activeProjectObj }) {
 
   const empty = messages && messages.length === 0;
   return h('div', { style: { display: 'flex', flexDirection: 'column', height: '100%' } },
-    keyCount === 0 && h('div', { style: { background: '#fffbeb', borderBottom: '1px solid #fcd34d', color: '#92400e', padding: '10px 16px', fontSize: 13 } },
+    keyCount === 0 && h('div', { style: { background: '#fffbeb', borderBottom: '1px solid #fde68a', color: '#92400e', padding: '9px 20px', fontSize: 12.5 } },
       h('div', { style: { maxWidth: 1040, margin: '0 auto', width: '100%', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' } },
-        h('span', { style: { flex: 1 } }, 'Gemini needs an API key before it can answer.'),
-        h(Btn, { small: true, onClick: () => onNavigate('settings') }, 'Add a key'))),
+        h('span', { style: { flex: 1, fontWeight: 500 } }, 'Add a Gemini API key in Settings to start chatting.'),
+        h(Btn, { small: true, variant: 'primary', onClick: () => onNavigate('settings') }, 'Add a key'))),
     h(ChatHeader, { onNavigate, activeProject: activeProjectObj }),
-    h('div', { style: { flex: 1, overflowY: 'auto', padding: 16 } },
-      h('div', { style: { maxWidth: 1040, margin: '0 auto', width: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', gap: 12 } },
-        messages === null && h('div', { style: { color: '#6b7280', fontSize: 13 } }, 'Loading conversation…'),
-        empty && h('div', { style: { margin: 'auto', maxWidth: 460, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14 } },
-          h('div', { style: { fontSize: 18, fontWeight: 600 } }, 'Talk to Gemini'),
-          h('div', { style: { fontSize: 13, color: '#4b5563', lineHeight: 1.6 } }, 'Ask a question, or describe what you want built. Gemini turns coding requests into tasks for your Claude workers. You don’t need a project to start chatting.'),
-          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-            SUGGESTIONS.map(q => h(Btn, { key: q, onClick: () => send(q), disabled: messages === null || loading || keyCount === 0 }, q)))),
+    h('div', { style: { flex: 1, overflowY: 'auto', padding: '20px 16px' } },
+      h('div', { style: { maxWidth: 1040, margin: '0 auto', width: '100%', minHeight: '100%', display: 'flex', flexDirection: 'column', gap: 14 } },
+        messages === null && h('div', { style: { color: '#64748b', fontSize: 13, margin: 'auto' } }, 'Loading conversation…'),
+        empty && h('div', { style: { margin: 'auto', maxWidth: 480, width: '100%', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 16, padding: '24px 12px' } },
+          h('div', { style: { width: 44, height: 44, margin: '0 auto', borderRadius: 12, background: 'linear-gradient(135deg, #4f46e5 0%, #2563eb 100%)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, fontWeight: 700, boxShadow: '0 6px 18px rgba(79,70,229,.22)' } }, '✦'),
+          h('div', null,
+            h('div', { style: { fontSize: 21, fontWeight: 700, letterSpacing: '-0.02em', color: '#0f172a' } }, 'Talk to Gemini'),
+            h('div', { style: { fontSize: 13.5, color: '#475569', lineHeight: 1.6, marginTop: 6 } }, 'Describe what you want built or ask about your project. Gemini turns coding requests into tasks for your Claude workers.')),
+          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 } },
+            SUGGESTIONS.map(q => h('button', { key: q, className: 'ah-sugg', onClick: () => send(q), disabled: messages === null || loading || keyCount === 0 },
+              h('span', null, q), h('span', { style: { color: '#94a3b8', fontSize: 14 } }, '→'))))),
         (messages || []).map((m, i) => h('div', { key: i, style: { display: 'flex', flexDirection: 'column', alignItems: m.role === 'user' ? 'flex-end' : 'flex-start' } },
-          h('div', { style: { maxWidth: '85%', padding: '10px 14px', borderRadius: 10, fontSize: 13, lineHeight: 1.6, background: m.role === 'user' ? '#2563eb' : (m.error ? '#fef2f2' : '#f3f4f6'), color: m.error ? '#b91c1c' : (m.role === 'user' ? '#fff' : '#111827'), whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, m.text),
+          h('div', { style: { maxWidth: '82%', padding: '11px 15px', borderRadius: m.role === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px', fontSize: 13.5, lineHeight: 1.6, background: m.role === 'user' ? '#4f46e5' : (m.error ? '#fef2f2' : '#ffffff'), border: m.role === 'user' ? 'none' : ('1px solid ' + (m.error ? '#fecaca' : '#e2e8f0')), color: m.error ? '#b91c1c' : (m.role === 'user' ? '#ffffff' : '#0f172a'), boxShadow: m.role === 'user' ? '0 2px 8px rgba(79,70,229,.18)' : '0 1px 2px rgba(15,23,42,.04)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, m.text),
           m.role === 'user' && m.attachments?.length > 0 && h('div', { style: { display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, marginTop: 4, maxWidth: '85%' } },
-            m.attachments.map((a, j) => h('span', { key: j, style: { ...attChipStyle, fontSize: 11, color: '#4b5563' }, title: 'Only the file name is kept; Gemini saw the contents with this message only.' },
-              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, a.name), h('span', { style: { color: '#6b7280' } }, attSize(a.size))))),
-          m.role === 'assistant' && m.model && h('div', { style: { fontSize: 10, color: '#6b7280', marginTop: 2 } }, `answered by ${m.model}`),
+            m.attachments.map((a, j) => h('span', { key: j, style: { ...attChipStyle, fontSize: 11, color: '#475569' }, title: 'Only the file name is kept; Gemini saw the contents with this message only.' },
+              h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 } }, a.name), h('span', { style: { color: '#64748b' } }, attSize(a.size))))),
+          m.role === 'assistant' && m.model && h('div', { style: { fontSize: 10.5, color: '#64748b', marginTop: 4, paddingLeft: 4 } }, `answered by ${m.model}`),
           m.tasks?.length > 0 && h('div', { style: { marginTop: 6, display: 'flex', flexDirection: 'column', gap: 4, maxWidth: '85%' } },
-            m.tasks.map((t, j) => h('button', { key: j, onClick: () => onNavigate('tasks'), title: 'Open Tasks', style: { textAlign: 'left', background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 6, padding: '6px 10px', fontSize: 12, color: '#4b5563' } },
-              h('span', { style: { color: '#1d4ed8', marginRight: 6 } }, 'Task'), t.title))),
-          m.continuation?.prompt && h('div', { style: { marginTop: 7, width: 'min(85%, 760px)', background: '#f9fafb', border: '1px solid #d1d5db', borderRadius: 8, padding: 12 } },
-            h('div', { style: { color: '#111827', fontSize: 12, fontWeight: 700, marginBottom: 5 } }, `Continuation prompt for ${m.continuation.worker?.name || 'the next Claude account'}`),
-            h('div', { style: { color: '#4b5563', fontSize: 12, lineHeight: 1.5, marginBottom: 8 } }, 'Paste this into the other Claude account. It will load the saved task context and inspect the shared project files before continuing.'),
+            m.tasks.map((t, j) => h('button', { key: j, onClick: () => onNavigate('tasks'), title: 'Open Tasks', style: { textAlign: 'left', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 8, padding: '7px 11px', fontSize: 12, color: '#334155', boxShadow: '0 1px 2px rgba(15,23,42,.04)' } },
+              h('span', { style: { color: '#4f46e5', fontWeight: 600, marginRight: 6 } }, 'Task'), t.title))),
+          m.continuation?.prompt && h('div', { style: { marginTop: 8, width: 'min(85%, 760px)', background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: 12, padding: 14, boxShadow: '0 1px 3px rgba(15,23,42,.05)' } },
+            h('div', { style: { color: '#0f172a', fontSize: 12.5, fontWeight: 700, marginBottom: 5 } }, `Continuation prompt for ${m.continuation.worker?.name || 'the next Claude account'}`),
+            h('div', { style: { color: '#475569', fontSize: 12, lineHeight: 1.5, marginBottom: 10 } }, 'Paste this into the other Claude account. It will load the saved task context and inspect the shared project files before continuing.'),
             h(CopyBtn, { text: m.continuation.prompt, label: 'Copy continuation prompt' }),
             h('details', { style: { marginTop: 8 } },
-              h('summary', { style: { cursor: 'pointer', color: '#4b5563', fontSize: 11 } }, 'Preview prompt'),
-              h('pre', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 220, overflowY: 'auto', fontSize: 10, color: '#4b5563', background: '#f3f4f6', padding: 9, borderRadius: 5 } }, m.continuation.prompt)
+              h('summary', { style: { cursor: 'pointer', color: '#475569', fontSize: 11.5 } }, 'Preview prompt'),
+              h('pre', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: 220, overflowY: 'auto', fontSize: 11, color: '#334155', background: '#f8fafc', border: '1px solid #e2e8f0', padding: 10, borderRadius: 8, marginTop: 6 } }, m.continuation.prompt)
             ))
         )),
-        loading && h('div', { style: { color: '#1d4ed8', fontSize: 12, padding: '4px 0' } }, `${status || 'Working…'}`),
+        loading && h('div', { style: { color: '#4f46e5', fontSize: 12.5, fontWeight: 500, padding: '4px 0' } }, `${status || 'Working…'}`),
         h('div', { ref: bottomRef }))),
-    h('div', { style: { borderTop: '1px solid #e5e7eb', padding: 12 } },
+    h('div', { style: { padding: '10px 16px 16px', background: 'linear-gradient(to top, #f8fafc 75%, rgba(248,250,252,0))' } },
       h('div', { style: { maxWidth: 1040, margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: 8 } },
         files.length > 0 && h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, opacity: loading ? 0.6 : 1 }, 'aria-label': 'Selected attachments' },
           files.map(f => h('span', { key: f.id, style: attChipStyle },
             h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 220 }, title: f.name }, f.name),
-            h('span', { style: { color: '#6b7280', whiteSpace: 'nowrap' } }, `${f.ext.toUpperCase()} · ${attSize(f.size)}`),
+            h('span', { style: { color: '#64748b', whiteSpace: 'nowrap' } }, `${f.ext.toUpperCase()} · ${attSize(f.size)}`),
             h('button', { type: 'button', 'aria-label': `Remove ${f.name}`, title: 'Remove', disabled: loading, onClick: () => { setFiles(fs => fs.filter(x => x.id !== f.id)); setAttError(''); },
-              style: { background: 'transparent', border: 'none', color: '#6b7280', cursor: loading ? 'not-allowed' : 'pointer', fontSize: 14, lineHeight: 1, padding: '0 2px' } }, '×'))),
-          h('span', { style: { fontSize: 11, color: '#6b7280', alignSelf: 'center' } }, 'Sent with this message only')),
+              style: { background: 'transparent', border: 'none', color: '#64748b', cursor: loading ? 'not-allowed' : 'pointer', fontSize: 14, lineHeight: 1, padding: '0 2px' } }, '×'))),
+          h('span', { style: { fontSize: 11, color: '#64748b', alignSelf: 'center' } }, 'Sent with this message only')),
         attError && h('div', { role: 'alert', style: { color: '#b91c1c', fontSize: 12 } }, attError),
-        h('div', { style: { display: 'flex', gap: 8, alignItems: 'flex-end' } },
+        h('div', { className: 'ah-composer' },
           h('input', { ref: fileRef, type: 'file', multiple: true, hidden: true, accept: ATT_EXTS.map(e => '.' + e).join(','),
             onChange: e => { addFiles(e.target.files); e.target.value = ''; } }),
           h('button', { type: 'button', onClick: () => fileRef.current?.click(), disabled: loading || files.length >= ATT_MAX_FILES, 'aria-label': 'Attach files', title: `Attach files (PDF, TXT, MD, CSV, JSON, PNG, JPG, WEBP, ZIP; max ${ATT_MAX_FILES}, ${attSize(ATT_MAX_BYTES)} each)`,
-            style: { background: '#ffffff', border: '1px solid #d1d5db', borderRadius: 8, width: 44, height: 44, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#4b5563', cursor: (loading || files.length >= ATT_MAX_FILES) ? 'not-allowed' : 'pointer', opacity: (loading || files.length >= ATT_MAX_FILES) ? 0.5 : 1, flexShrink: 0 } },
-            h('svg', { width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+            style: { background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 9, width: 38, height: 38, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569', cursor: (loading || files.length >= ATT_MAX_FILES) ? 'not-allowed' : 'pointer', opacity: (loading || files.length >= ATT_MAX_FILES) ? 0.5 : 1, flexShrink: 0 } },
+            h('svg', { width: 17, height: 17, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
               h('path', { d: 'M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48' }))),
           h('textarea', {
             value: input, onChange: e => setInput(e.target.value), rows: 2, 'aria-label': 'Message to Gemini',
             placeholder: 'Message Gemini…  (Enter to send, Shift+Enter for a new line)',
             onKeyDown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } },
-            style: { flex: 1, resize: 'none', fontSize: 13, borderRadius: 8, minHeight: 44, maxHeight: 140 },
+            style: { flex: 1, resize: 'none', fontSize: 13.5, minHeight: 38, maxHeight: 140 },
           }),
-          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
-            h(Btn, { variant: 'primary', onClick: () => send(), disabled: messages === null || loading || (!input.trim() && !files.length) }, loading ? (files.length ? 'Sending…' : '…') : 'Send'),
+          h('div', { style: { display: 'flex', flexDirection: 'column', gap: 5 } },
+            h(Btn, { variant: 'primary', onClick: () => send(), disabled: messages === null || loading || (!input.trim() && !files.length), style: { height: 38, padding: '0 16px' } }, loading ? (files.length ? 'Sending…' : '…') : 'Send'),
             messages?.length > 0 && h(Btn, { small: true, variant: 'ghost', onClick: clear }, 'Clear'))))));
 }
 
@@ -619,7 +637,8 @@ function WorkersPanel() {
 
   const statusOptions = ['available','cooldown','disconnected','usage_limit'];
 
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
+    h(PanelHead, { title: 'Workers', subtitle: 'Manage Claude accounts, inspect active tasks, and copy handoff prompts.' }),
     h(Card, { title: 'Add Worker' },
       h('div', { style: { display: 'flex', gap: 8 } },
         h('input', { value: newName, onChange: e => setNewName(e.target.value), placeholder: 'Worker name (e.g. Claude-1)', style: { flex: 1, minWidth: 0 }, onKeyDown: e => e.key === 'Enter' && addWorker() }),
@@ -748,11 +767,11 @@ function TasksPanel({ activeProject }) {
 
   const statusColors = { created:'gray', ready:'gray', assigned:'blue', in_progress:'blue', checkpointed:'blue', waiting_worker:'yellow', waiting_resume:'yellow', blocked:'red', verification:'yellow', completed:'green', failed:'red', cancelled:'gray' };
 
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
-    h('div', { style: { display: 'flex', gap: 8 } },
-      h(Btn, { variant: 'primary', onClick: () => setCreating(!creating) }, creating ? 'Cancel' : '+ New Task'),
-      h(Btn, { onClick: () => load().catch(e => toast(e.message)) }, '↺ Refresh')
-    ),
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
+    h(PanelHead, { title: 'Tasks', subtitle: 'Track task progress, handoffs, and checkpoints.',
+      action: h('div', { style: { display: 'flex', gap: 8 } },
+        h(Btn, { variant: 'primary', onClick: () => setCreating(!creating) }, creating ? 'Cancel' : '+ New Task'),
+        h(Btn, { onClick: () => load().catch(e => toast(e.message)) }, '↺ Refresh')) }),
     creating && h(Card, { title: 'Create Task' },
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
         ...[['title','Title *'],['description','Description *'],['objective','Objective'],['acceptance','Acceptance Criteria']].map(([k,p]) =>
@@ -844,40 +863,35 @@ function McpPanel() {
   const mcpUrl = status.url || status.tunnel_url || `http://localhost:${status.port}`;
   const isLocal = /^https?:\/\/(localhost|127\.)/.test(mcpUrl);
 
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
+    h(PanelHead, { title: 'Connect Claude', subtitle: 'Link one or more Claude accounts to your shared Agent Hub MCP server.' }),
 
-    h(Card, { title: 'MCP Server' },
-      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
-        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8 } },
-          h(Badge, { color: 'green' }, 'Running'),
-          isLocal && h('span', { style: { fontSize: 13, fontFamily: 'monospace', color: '#4b5563' } }, `Port ${status.port}`),
-          h(Badge, { color: 'blue' }, 'OAuth'),
-        ),
-
+    h(Card, { title: 'MCP Server', action: h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } }, h(Badge, { color: 'green' }, 'Running'), isLocal && h(Badge, { color: 'gray' }, `Port ${status.port}`), h(Badge, { color: 'blue' }, 'OAuth')) },
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
         h('div', null,
-          h('div', { style: { fontSize: 12, color: '#6b7280', marginBottom: 4 } },
-            'MCP Endpoint URL (paste into Claude.ai → Settings → Integrations → Add custom connector):'
+          h('div', { style: { fontSize: 12, fontWeight: 500, color: '#475569', marginBottom: 6 } },
+            'MCP Endpoint URL (Claude.ai → Settings → Integrations → Add custom connector):'
           ),
-          h('div', { style: { background: '#f3f4f6', borderRadius: 6, padding: '8px 12px', fontFamily: 'monospace', fontSize: 12, color: '#2563eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+          h('div', { className: 'ah-codebox', style: { color: '#4338ca' } },
             h('span', { style: { overflowWrap: 'anywhere' } }, mcpUrl + '/mcp'),
             h(CopyBtn, { text: mcpUrl + '/mcp' })
           )
         ),
 
         status.token && h('div', null,
-          h('div', { style: { fontSize: 12, color: '#6b7280', marginBottom: 4 } }, 'Approval PIN (enter this when Claude opens the Approve page; tokens persist across restarts):'),
-          h('div', { style: { background: '#f3f4f6', borderRadius: 6, padding: '8px 12px', fontFamily: 'monospace', fontSize: 11, color: '#6b7280', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, wordBreak: 'break-all' } },
-            status.token,
+          h('div', { style: { fontSize: 12, fontWeight: 500, color: '#475569', marginBottom: 6 } }, 'Approval PIN (enter on the Approve page when connecting Claude):'),
+          h('div', { className: 'ah-codebox', style: { color: '#15803d', wordBreak: 'break-all' } },
+            h('span', null, status.token),
             h(CopyBtn, { text: status.token })
           )
         ),
 
-        h('div', { style: { fontSize: 12, color: '#6b7280', overflowWrap: 'anywhere' } }, `${status.tools} tools available. Claude accounts connected: ${status.active_tokens ?? 0}.`)
+        h('div', { style: { fontSize: 12.5, color: '#64748b', overflowWrap: 'anywhere' } }, `${status.tools} tools available · ${status.active_tokens ?? 0} Claude account${(status.active_tokens ?? 0) === 1 ? '' : 's'} connected`)
       )
     ),
 
     h(Card, { title: 'Step-by-step: Connect each Claude account' },
-      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
         ...[
           ...(isLocal ? [
             ['1', 'Run the tunnel', `cloudflared tunnel --url http://localhost:${status.port}  (keep this running)`],
@@ -885,17 +899,14 @@ function McpPanel() {
           ] : []),
           ['3', 'Add connector in Claude.ai', 'Settings → Integrations → Add custom connector → paste the MCP Endpoint URL above'],
           ['4', 'Click Connect → Approve', 'Claude opens the Approve page automatically. Enter the Approval PIN above and click Approve.'],
-          ['5', 'Repeat for each account', 'Each Claude account connects separately. Each approval issues its own saved token.'],
-          ['6', 'Create workers', 'Workers panel → Add Worker (one per Claude account)'],
-          ['7', 'Chat with Gemini', 'Chat panel → describe what to build → Gemini creates tasks'],
-          ['8', 'Copy prompts', 'Workers panel → select task → Prompts → Copy first prompt → paste in Claude'],
-          ['9', 'Switch accounts', 'When one hits its limit → Set status → cooldown → Copy resume prompt → next Claude account'],
+          ['5', 'Repeat for each account', 'Each Claude account connects separately and gets its own saved token.'],
+          ['6', 'Create workers & run tasks', 'Add a worker per account in Workers, describe work in Chat, and hand off seamlessly when an account hits its limit.'],
         ].map(([n, title, desc], idx) =>
           h('div', { key: n, style: { display: 'flex', gap: 12, alignItems: 'flex-start' } },
-            h('div', { style: { width: 24, height: 24, background: '#2563eb14', border: '1px solid #2563eb33', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#1d4ed8', flexShrink: 0 } }, idx + 1),
+            h('div', { style: { width: 24, height: 24, background: '#eef2ff', border: '1px solid #c7d2fe', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#4338ca', flexShrink: 0 } }, idx + 1),
             h('div', null,
-              h('div', { style: { fontSize: 13, fontWeight: 600, color: '#111827' } }, title),
-              h('div', { style: { fontSize: 12, color: '#6b7280', marginTop: 2 } }, desc)
+              h('div', { style: { fontSize: 13, fontWeight: 600, color: '#0f172a' } }, title),
+              h('div', { style: { fontSize: 12, color: '#64748b', marginTop: 2, lineHeight: 1.5 } }, desc)
             )
           )
         )
@@ -958,13 +969,14 @@ function SettingsPanel({ auth, onLogout }) {
   const savedGone = models && form.gemini_model && !models.models.includes(form.gemini_model);
   const isLocalHost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
 
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
+    h(PanelHead, { title: 'Settings', subtitle: 'Configure Gemini API keys, security, code graph indexing, and server options.' }),
     !auth.required && (isLocalHost
-      ? h('div', { style: { background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 14px', fontSize: 12, color: '#4b5563' } },
+      ? h('div', { style: { background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '11px 16px', fontSize: 12.5, color: '#475569' } },
           'Running locally without ADMIN_PASSWORD. Set ADMIN_PASSWORD in your environment before exposing this app publicly.')
-      : h('div', { style: { background: '#fef2f2', border: '1px solid #dc2626', borderRadius: 10, padding: '14px 18px', fontSize: 13, lineHeight: 1.6, color: '#b91c1c' } },
-          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, 'Anyone with this page’s link can use it'),
-          'There is no password yet, so a stranger could read your approval PIN and change settings. Fix it in Render: open your service → Environment → add ADMIN_PASSWORD with a password you choose → Save. Render restarts the app, and this page then asks for that password.')),
+      : h('div', { style: { background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 12, padding: '14px 18px', fontSize: 13, lineHeight: 1.6, color: '#b91c1c' } },
+          h('div', { style: { fontWeight: 700, marginBottom: 4 } }, 'Protect this public page with a password'),
+          'There is no password yet, so anyone with the link could view your Approval PIN or change settings. Add ADMIN_PASSWORD in Render → Environment → Save.')),
     auth.required && h(Card, { title: 'Password protection' },
       h('div', { style: { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' } },
         h(Badge, { color: 'green' }, 'On'), h('span', { style: { fontSize: 13, color: '#4b5563', flex: 1 } }, 'This page asks for your admin password.'),
@@ -989,10 +1001,10 @@ function SettingsPanel({ auth, onLogout }) {
         savedGone && h('div', { style: { fontSize: 12, color: '#b91c1c' } }, `“${form.gemini_model}” is not offered for your keys, so chat will fail until you pick another model and save.`),
         (modelErr || models?.error) && h('div', { style: { fontSize: 12, color: '#b91c1c' } }, `Model list problem: ${modelErr || models.error}`))),
     h(Card, { title: 'Approval PIN' },
-      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
-        h('div', { style: { fontSize: 12, color: '#6b7280' } }, 'Type this on the approval page when you connect a Claude account:'),
-        h('div', { style: { background: '#f3f4f6', borderRadius: 6, padding: '8px 12px', fontFamily: 'monospace', fontSize: 12, color: '#16a34a', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, wordBreak: 'break-all' } },
-          token || '(not set)', h(CopyBtn, { text: token })))),
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+        h('div', { style: { fontSize: 12.5, color: '#64748b' } }, 'Enter this on the approval page when connecting a Claude account:'),
+        h('div', { className: 'ah-codebox', style: { color: '#15803d', wordBreak: 'break-all' } },
+          h('span', null, token || '(not set)'), h(CopyBtn, { text: token })))),
     h(Card, { title: 'Code Graph (Graphify)' },
       h('label', { htmlFor: 'graphify_enabled', style: { display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: '#111827', cursor: 'pointer' } },
         h('input', {
@@ -1082,7 +1094,8 @@ function GraphifyPanel({ activeProject }) {
   const when = t => t ? new Date(t).toLocaleString() : 'never';
   const isBgIndexing = indexing || (info?.indexingForMs > 0);
   const btn = h(Btn, { small: true, variant: 'primary', onClick: reindex, disabled: loading || isBgIndexing || info?.enabled === false }, (loading || isBgIndexing) ? '⟳ Indexing…' : '↺ Refresh');
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
+    h(PanelHead, { title: 'Code map', subtitle: 'Inspect Graphify-8 symbol and dependency graph health for the active project.' }),
     h(Card, { title: 'Code Graph · Graphify-8', action: btn },
       isBgIndexing && h('div', { style: { background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', borderRadius: 6, padding: '8px 12px', fontSize: 12, marginBottom: 10 } },
         indexingMsg || `Indexing in background…${info?.indexingForMs ? ` (${Math.max(1, Math.round(info.indexingForMs / 1000))}s)` : ''}`),
@@ -1180,6 +1193,7 @@ function ProjectsPanel({ onActivate, activeProject }) {
   }
 
   return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
+    h(PanelHead, { title: 'Projects', subtitle: 'Create or select shared server-side project folders for Gemini and Claude.' }),
     h(Card, { title: 'New project' },
       h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
         h('div', { style: { fontSize: 12, color: '#4b5563', lineHeight: 1.6 } }, 'Agent Hub creates a shared folder for each Project. Upload an entire local folder or a ZIP of your partially completed project; authorized Claude accounts and Gemini can then work from the same server-side files through Project context and MCP.'),
@@ -1295,7 +1309,8 @@ function BundlesPanel({ activeProject }) {
   }
   const dl = (code, what, name) => downloadFrom(`/bundles/${code}/${what}`, name).catch(e => toast(e.message));
 
-  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 16 } },
+  return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 18 } },
+    h(PanelHead, { title: 'Big files', subtitle: 'Import large ZIP archives into your active Project for chunked Claude audits.' }),
     h(Card, { title: 'Import a large ZIP into your Project' },
       h('div', { style: { fontSize: 13, color: '#4b5563', lineHeight: 1.6, marginBottom: 12 } },
         'The ZIP is imported once into the selected Project. Gemini can use Project context automatically for relevant source questions, while Claude accounts share the same audit chunks and findings through Agent Hub MCP.'),
@@ -1342,10 +1357,12 @@ function Login({ onDone, hadKey }) {
     catch (ex) { localStorage.removeItem('ah_key'); setErr(ex.message === 'Please sign in' ? 'Wrong password.' : ex.message); }
     finally { setBusy(false); }
   }
-  return h('div', { style: { height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 } },
-    h('form', { onSubmit: submit, style: { background: '#ffffff', border: '1px solid #e5e7eb', borderRadius: 12, padding: '32px 28px', width: '100%', maxWidth: 360, display: 'flex', flexDirection: 'column', gap: 12 } },
-      h('div', { style: { fontSize: 20, fontWeight: 700 } }, 'Agent Hub'),
-      h('div', { style: { fontSize: 13, color: '#4b5563' } }, 'Enter the admin password you set on Render.'),
+  return h('div', { style: { height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, background: '#f8fafc' } },
+    h('form', { onSubmit: submit, style: { background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 14, padding: '32px 28px', width: '100%', maxWidth: 380, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 10px 30px rgba(15,23,42,.08)' } },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: 9 } },
+        h('span', { className: 'brand-mark' }, 'A'),
+        h('div', { style: { fontSize: 20, fontWeight: 700, letterSpacing: '-0.02em' } }, 'Agent Hub')),
+      h('div', { style: { fontSize: 13, color: '#475569' } }, 'Enter the admin password you set on Render.'),
       h('input', { type: 'password', value: pw, onChange: e => setPw(e.target.value), placeholder: 'Admin password', 'aria-label': 'Admin password', autoFocus: true, style: { padding: 10 } }),
       err && h('div', { style: { color: '#b91c1c', fontSize: 13 } }, err),
       h(Btn, { variant: 'primary', disabled: busy || !pw, onClick: submit }, busy ? 'Checking…' : 'Sign in')));
@@ -1458,7 +1475,7 @@ function App() {
   const stalled = dashboard?.tasks?.stalled || 0;
   return h('div', { className: 'shell' },
     h('header', { className: 'bar' },
-      h('div', { className: 'brand' }, 'Agent Hub'),
+      h('div', { className: 'brand' }, h('span', { className: 'brand-mark', 'aria-hidden': true }, 'A'), 'Agent Hub'),
       h('nav', { className: 'tabs', 'aria-label': 'Main' },
         NAV.map(n => h('button', { key: n.id, className: page === n.id ? 'on' : '', onClick: () => setPage(n.id), 'aria-current': page === n.id ? 'page' : undefined }, n.label))),
       h(MoreMenu, { page, onPick: setPage }),
