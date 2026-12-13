@@ -168,10 +168,23 @@ function setup(app) {
   }));
 
   app.delete('/api/projects/:id', wrap(async req => {
-    run('UPDATE projects SET active=0 WHERE id=?', req.params.id);
-    if (get('active_project') === req.params.id) set('active_project', '');
-    try { require('../project/autosave').stopProject(req.params.id); } catch {}
-    emit('project:removed', { id: req.params.id });
+    const pid = req.params.id;
+    let released = [];
+    tx(() => {
+      run('UPDATE projects SET active=0 WHERE id=?', pid);
+      if (get('active_project') === pid) set('active_project', '');
+      released = rows(`SELECT id FROM workers WHERE current_task IN (SELECT id FROM tasks WHERE project_id=?)`, pid);
+      if (released.length) {
+        run(`UPDATE workers SET status=CASE WHEN status IN ('working','possibly_stopped') THEN 'available' ELSE status END,
+             current_task=NULL, stalled_at=NULL, notes=NULL
+             WHERE current_task IN (SELECT id FROM tasks WHERE project_id=?)`, pid);
+      }
+      run(`UPDATE tasks SET status='cancelled', worker_id=NULL, updated_at=datetime('now')
+           WHERE project_id=? AND status NOT IN ('completed','cancelled','failed')`, pid);
+    });
+    try { require('../project/autosave').stopProject(pid); } catch {}
+    for (const w of released) emit('worker:updated', { id: w.id, currentTask: null, reason: 'project removed' });
+    emit('project:removed', { id: pid });
     return { ok: true };
   }));
 
@@ -287,13 +300,16 @@ function setup(app) {
       if (!['available', 'connected'].includes(w.status) || w.current_task) return null;
       if (w.cooldown_until && Date.parse(w.cooldown_until.replace(' ', 'T') + 'Z') > Date.now()) return null;
 
-      // Prefer waiting_resume first, then active project, then priority & creation order.
-      const order = `ORDER BY CASE WHEN status='waiting_resume' THEN 0 ELSE 1 END,
-                              CASE WHEN project_id=? THEN 0 ELSE 1 END,
-                              priority ASC, created_at ASC LIMIT 1`;
+      // Only claim from active (non-deleted) projects; if an active project is selected, scope to it.
+      const order = `ORDER BY CASE WHEN t.status='waiting_resume' THEN 0 ELSE 1 END,
+                              t.priority ASC, t.created_at ASC LIMIT 1`;
+      const projectClause = activeProj ? 'AND t.project_id=?' : '';
+      const params = [...(activeProj ? [activeProj.id] : []), ...statuses];
       const cand = row(
-        `SELECT * FROM tasks WHERE status IN (${ph}) AND worker_id IS NULL ${order}`,
-        ...statuses, activeProj ? activeProj.id : ''
+        `SELECT t.* FROM tasks t
+         JOIN projects p ON p.id=t.project_id
+         WHERE p.active=1 ${projectClause} AND t.status IN (${ph}) AND t.worker_id IS NULL ${order}`,
+        ...params
       );
       if (!cand) return null;
       const prevStatus = cand.status;
@@ -338,6 +354,27 @@ function setup(app) {
 
   app.post('/api/tasks/:id/status', wrap(async req => {
     return tasks.updateStatus(req.params.id, req.body.status, req.body);
+  }));
+
+  app.delete('/api/tasks/:id', wrap(async req => {
+    const tid = req.params.id;
+    const t = tasks.getTask(tid);
+    if (!t) throw new Error('Task not found');
+    let released = [];
+    tx(() => {
+      released = rows('SELECT id FROM workers WHERE current_task=?', tid);
+      if (released.length) {
+        run(`UPDATE workers SET status=CASE WHEN status IN ('working','possibly_stopped') THEN 'available' ELSE status END,
+             current_task=NULL, stalled_at=NULL, notes=NULL WHERE current_task=?`, tid);
+      }
+      run('DELETE FROM checkpoints WHERE task_id=?', tid);
+      run('DELETE FROM handoffs WHERE task_id=?', tid);
+      run('DELETE FROM file_changes WHERE task_id=?', tid);
+      run('DELETE FROM tasks WHERE id=?', tid);
+    });
+    for (const w of released) emit('worker:updated', { id: w.id, currentTask: null, reason: 'task deleted' });
+    emit('task:deleted', { id: tid });
+    return { ok: true };
   }));
 
   app.post('/api/tasks/:id/verify', wrap(async req => {

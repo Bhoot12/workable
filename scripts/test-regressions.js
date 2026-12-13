@@ -379,6 +379,7 @@ function httpRequest(urlStr, opts = {}) {
   ok('repeated bundles.list() preserves bundle metadata on unchanged files', !!listBefore && listAfter?.files === listBefore.files);
 
   section('6. Extension heartbeat, handoff & atomic claim');
+  settings.set('active_project', proj.id);
   run(`UPDATE tasks SET status='cancelled' WHERE status='waiting_resume'`);
   const wA = workers.create('ExtWorkerA');
   const wB = workers.create('ExtWorkerB');
@@ -421,6 +422,25 @@ function httpRequest(urlStr, opts = {}) {
   });
   ok('extension claim-handoff atomically assigns stranded task to Worker B with resume prompt', claimB.status === 200 && claimB.json?.claimed === true && claimB.json?.isResume === true && claimB.json?.task?.id === extTask.id && /resume_task/.test(claimB.json?.prompt || ''), JSON.stringify(claimB.json));
   ok('second simultaneous worker claim returns claimed: false', claimC.status === 200 && claimC.json?.claimed === false, JSON.stringify(claimC.json));
+
+  // Verify deleting a task releases worker and removes task
+  const delTask = tasks.create({ projectId: proj.id, title: 'Delete Me Task', description: 'Check delete', objective: 'Obj', acceptance: 'Acc' });
+  tasks.assign(delTask.id, wC.id);
+  const delTaskRes = await httpRequest(`${baseUrl}/api/tasks/${delTask.id}`, { method: 'DELETE' });
+  ok('DELETE /api/tasks/:id removes task and frees holding worker', delTaskRes.status === 200 && !tasks.getTask(delTask.id) && workers.getWorker(wC.id)?.status === 'available' && !workers.getWorker(wC.id)?.current_task, JSON.stringify(delTaskRes.json));
+
+  // Verify deleting a project cancels its tasks and claim-handoff ignores deleted projects
+  const delProj = workspace.createManagedProject('DeleteProjCheck');
+  const ghostTask = tasks.create({ projectId: delProj.id, title: 'Ghost Task', description: 'Should be cancelled on project delete', objective: 'Obj', acceptance: 'Acc' });
+  run(`UPDATE tasks SET status='waiting_resume', worker_id=NULL WHERE id=?`, ghostTask.id);
+  await httpRequest(`${baseUrl}/api/projects/${delProj.id}`, { method: 'DELETE' });
+  const ghostAfter = tasks.getTask(ghostTask.id);
+  const claimGhost = await httpRequest(`${baseUrl}/api/workers/${wC.id}/claim-handoff`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ includeNew: true }),
+  });
+  ok('DELETE /api/projects/:id cancels project tasks and claim-handoff ignores deleted projects', ghostAfter?.status === 'cancelled' && claimGhost.status === 200 && claimGhost.json?.claimed === false, JSON.stringify({ ghostAfter, claimGhost: claimGhost.json }));
 
   // Verify extension manifest is valid JSON
   const extManifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));

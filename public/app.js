@@ -825,7 +825,8 @@ function TasksPanel({ activeProject }) {
               style: { fontSize: 12, padding: '4px 8px' }, value: ''
             }, h('option', { value: '' }, 'Assign to…'), ...workers.filter(w => ['available','connected'].includes(w.display_status || w.status)).map(w => h('option', { key: w.id, value: w.id }, w.name))),
             t.status === 'verification' && h(Btn, { small: true, variant: 'success', onClick: () => verify(t.id) }, 'Verify'),
-            h(Btn, { small: true, onClick: () => API.post(`/tasks/${t.id}/status`, { status: 'cancelled' }).then(load).catch(e => toast(e.message)) }, 'Cancel'),
+            t.status !== 'cancelled' && t.status !== 'completed' && h(Btn, { small: true, onClick: () => API.post(`/tasks/${t.id}/status`, { status: 'cancelled' }).then(load).catch(e => toast(e.message)) }, 'Cancel'),
+            h(Btn, { small: true, variant: 'danger', onClick: () => { if (confirm(`Delete task "${t.title}"?`)) API.del(`/tasks/${t.id}`).then(load).catch(e => toast(e.message)); } }, 'Delete'),
           ),
           handoff[t.id] && Object.keys(handoff[t.id]).length > 0 && h('div', { style: { background: '#f3f4f6', borderRadius: 6, padding: 10, fontSize: 12 } },
             h('div', { style: { fontWeight: 600, marginBottom: 6, color: '#2563eb' } }, 'Handoff'),

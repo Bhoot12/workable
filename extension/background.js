@@ -12,10 +12,30 @@ const DEFAULT_CONFIG = {
 };
 
 const ALARM_NAME = 'ah-poll';
+const CLAIM_DEDUP_MS = 180000;
+const CHECK_THROTTLE_MS = 15000;
 let delivering = false;
+let lastCheckAt = 0;
 let lastGenHeartbeatAt = 0;
 let lastIdleHeartbeatAt = 0;
 let lastExhaustedAt = 0;
+
+async function isRecentlyDelivered(claimKey) {
+  const { ahRecentClaims = {} } = await chrome.storage.local.get(['ahRecentClaims']);
+  const ts = ahRecentClaims[claimKey];
+  return !!(ts && Date.now() - ts < CLAIM_DEDUP_MS);
+}
+
+async function markDelivered(claimKey) {
+  const now = Date.now();
+  const { ahRecentClaims = {} } = await chrome.storage.local.get(['ahRecentClaims']);
+  const next = {};
+  for (const [k, ts] of Object.entries(ahRecentClaims)) {
+    if (now - ts < CLAIM_DEDUP_MS) next[k] = ts;
+  }
+  next[claimKey] = now;
+  await chrome.storage.local.set({ ahRecentClaims: next });
+}
 
 async function getConfig() {
   const data = await chrome.storage.local.get(DEFAULT_CONFIG);
@@ -109,8 +129,12 @@ async function sendInjectWithRetry(tabId, payload, timeoutMs = 15000) {
   throw lastErr || new Error('Could not inject prompt into claude.ai');
 }
 
-async function checkForHandoff() {
+async function checkForHandoff(force = false) {
   if (delivering) return { skipped: true, reason: 'already delivering' };
+  const now = Date.now();
+  if (!force && now - lastCheckAt < CHECK_THROTTLE_MS) return { skipped: true, reason: 'throttled' };
+  lastCheckAt = now;
+
   const cfg = await getConfig();
   if (!cfg.enabled || !cfg.workerId || !cfg.hubUrl) return { skipped: true, reason: 'not configured' };
 
@@ -121,6 +145,15 @@ async function checkForHandoff() {
       body: JSON.stringify({ includeNew: !!cfg.autoClaimNew }),
     });
     if (!claim || !claim.claimed) return { claimed: false };
+
+    const freshCfg = await getConfig();
+    if (!freshCfg.enabled) return { claimed: false, reason: 'disabled' };
+
+    const claimKey = `${claim.task?.id || ''}:${claim.task?.updated_at || ''}:${claim.isResume ? 'r' : 'n'}`;
+    if (await isRecentlyDelivered(claimKey)) {
+      return { skipped: true, reason: 'already delivered recently' };
+    }
+    await markDelivered(claimKey);
 
     const tab = await chrome.tabs.create({ url: 'https://claude.ai/new', active: true });
     try {
@@ -248,7 +281,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       return { ok: true, workers };
     }
     if (msg.type === 'CHECK_NOW') {
-      return await checkForHandoff();
+      return await checkForHandoff(true);
     }
     if (msg.type === 'TRIGGER_HANDOFF') {
       const cfg = await getConfig();

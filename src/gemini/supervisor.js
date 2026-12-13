@@ -106,7 +106,7 @@ Rules:
 - intent "chat": normal conversation or a question. tasks must be [].
 - intent "status": the user asks how things are going. Answer from CONTEXT only. tasks must be [].
 - intent "resume": the user wants to continue unfinished work. tasks must be [].
-- intent "plan": the user wants code work done. Break it into 1-5 concrete tasks (fewer is better), each independent enough for one Claude worker.
+- intent "plan": the user wants code work done. Prefer 1 single comprehensive task so one Claude worker runs it end-to-end and another account can seamlessly resume via handoff (only split into 2-4 tasks if the user explicitly asks for separate parallel tasks).
 - If the request is vague, ask ONE short clarifying question with intent "chat" instead of guessing.`;
 
 /**

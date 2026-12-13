@@ -204,7 +204,10 @@ def main():
         # Workflow: create project, create task, add worker, open Live status popup
         page.locator(".main input[aria-label='Project name']").fill("UI-Check-Proj")
         page.locator(".main button", has_text="Create project").click()
-        page.wait_for_timeout(350)
+        try:
+            page.locator(".main", has_text="UI-Check-Proj").wait_for(timeout=3000)
+        except Exception:
+            pass
         ok("Workflow: created project appears in Projects tab", "UI-Check-Proj" in page.locator(".main").inner_text())
 
         page.locator(".tabs button", has_text="Tasks").first.click()
