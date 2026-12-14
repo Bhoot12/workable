@@ -262,9 +262,19 @@ async function executeTool(name, args, context = {}) {
       try { const t = tasks.getTask(args.task_id); const pr = t && row('SELECT * FROM projects WHERE id=?', t.project_id); if (pr) require('../project/autosave').watch(pr); } catch {} // start saving direct edits right away
       return claimed;
     }
-    case 'update_task':
+    case 'update_task': {
       if (args.status === 'completed') throw new Error('Workers cannot mark tasks completed. Call complete_task; the supervisor verifies it.');
-      return tasks.updateStatus(args.task_id, args.status || 'in_progress', { progress: args.progress, blocked_reason: args.blocked_reason });
+      const nextStatus = (!args.status && Number(args.progress) >= 100) ? 'verification' : (args.status || 'in_progress');
+      const updated = tasks.updateStatus(args.task_id, nextStatus, { progress: args.progress, blocked_reason: args.blocked_reason });
+      if (nextStatus === 'verification') {
+        const held = rows('SELECT id FROM workers WHERE current_task=?', args.task_id);
+        if (held.length) {
+          run(`UPDATE workers SET status='available',current_task=NULL,stalled_at=NULL,notes=NULL WHERE current_task=?`, args.task_id);
+          for (const w of held) emit('worker:updated', { id: w.id, status: 'available', currentTask: null });
+        }
+      }
+      return updated;
+    }
     case 'complete_task': {
       need(args, ['task_id', 'summary']);
       const tk0 = tasks.getTask(args.task_id);

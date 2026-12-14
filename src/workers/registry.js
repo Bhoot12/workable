@@ -124,8 +124,16 @@ function checkForStalledWorkers(timeoutMs = 180000) {
       AND datetime(last_seen) <= datetime('now', ?)` , `-${seconds} seconds`);
   let count = 0;
   for (const w of stale) {
-    const task = row('SELECT id,title,status FROM tasks WHERE id=?', w.current_task);
+    const task = row('SELECT id,title,status,progress FROM tasks WHERE id=?', w.current_task);
     if (!task || !['assigned','in_progress','checkpointed'].includes(task.status)) continue;
+    // A task already at 100% progress is done waiting for verification — never strand it to waiting_resume.
+    if (Number(task.progress) >= 100) {
+      run(`UPDATE tasks SET status='verification',worker_id=NULL,updated_at=datetime('now') WHERE id=? AND worker_id=?`, task.id, w.id);
+      run(`UPDATE workers SET status='available',current_task=NULL,stalled_at=NULL,notes=NULL WHERE id=? AND current_task=?`, w.id, task.id);
+      emit('task:updated', { id: task.id, status: 'verification', progress: 100 });
+      emit('worker:updated', { id: w.id, status: 'available', currentTask: null, reason: 'task at 100%' });
+      continue;
+    }
     const released = run(`UPDATE tasks SET status='waiting_resume',worker_id=NULL,updated_at=datetime('now')
                           WHERE id=? AND worker_id=? AND status IN ('assigned','in_progress','checkpointed')`, task.id, w.id);
     if (!released.changes) continue;

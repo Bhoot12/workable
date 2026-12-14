@@ -442,6 +442,29 @@ function httpRequest(urlStr, opts = {}) {
   });
   ok('DELETE /api/projects/:id cancels project tasks and claim-handoff ignores deleted projects', ghostAfter?.status === 'cancelled' && claimGhost.status === 200 && claimGhost.json?.claimed === false, JSON.stringify({ ghostAfter, claimGhost: claimGhost.json }));
 
+  // Verify 100%-progress task cannot be stalled or re-claimed by handoff
+  const done100 = tasks.create({ projectId: proj.id, title: 'Hundred Pct Task', description: 'Check 100% guard', objective: 'Obj', acceptance: 'Acc' });
+  tasks.assign(done100.id, wC.id);
+  await mcp.executeTool('update_task', { task_id: done100.id, progress: 100 }, {});
+  ok('update_task at progress=100 moves task to verification and frees worker',
+    tasks.getTask(done100.id)?.status === 'verification' && workers.getWorker(wC.id)?.status === 'available' && !workers.getWorker(wC.id)?.current_task);
+
+  const stalled100 = tasks.create({ projectId: proj.id, title: 'Stalled 100 Task', description: 'Check stall 100% guard', objective: 'Obj', acceptance: 'Acc' });
+  tasks.assign(stalled100.id, wC.id);
+  run(`UPDATE tasks SET progress=100 WHERE id=?`, stalled100.id);
+  run(`UPDATE workers SET last_seen=datetime('now','-10 minutes') WHERE id=?`, wC.id);
+  workers.checkForStalledWorkers(180000);
+  ok('checkForStalledWorkers does not strand 100%-progress task to waiting_resume',
+    tasks.getTask(stalled100.id)?.status === 'verification' && workers.getWorker(wC.id)?.status === 'available');
+
+  run(`UPDATE tasks SET status='waiting_resume', worker_id=NULL WHERE id=?`, stalled100.id);
+  const claim100 = await httpRequest(`${baseUrl}/api/workers/${wC.id}/claim-handoff`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ includeNew: true }),
+  });
+  ok('claim-handoff ignores tasks already at 100% progress', claim100.status === 200 && claim100.json?.claimed === false, JSON.stringify(claim100.json));
+
   // Verify extension manifest is valid JSON
   const extManifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
   ok('extension manifest.json is valid MV3', extManifest.manifest_version === 3 && Array.isArray(extManifest.content_scripts), JSON.stringify(extManifest));

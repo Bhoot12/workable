@@ -308,7 +308,7 @@ function setup(app) {
       const cand = row(
         `SELECT t.* FROM tasks t
          JOIN projects p ON p.id=t.project_id
-         WHERE p.active=1 ${projectClause} AND t.status IN (${ph}) AND t.worker_id IS NULL ${order}`,
+         WHERE p.active=1 ${projectClause} AND COALESCE(t.progress,0) < 100 AND t.status IN (${ph}) AND t.worker_id IS NULL ${order}`,
         ...params
       );
       if (!cand) return null;

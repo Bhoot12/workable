@@ -145,6 +145,7 @@ async function checkForHandoff(force = false) {
       body: JSON.stringify({ includeNew: !!cfg.autoClaimNew }),
     });
     if (!claim || !claim.claimed) return { claimed: false };
+    if (Number(claim.task?.progress) >= 100) return { claimed: false, reason: 'task already 100%' };
 
     const freshCfg = await getConfig();
     if (!freshCfg.enabled) return { claimed: false, reason: 'disabled' };
