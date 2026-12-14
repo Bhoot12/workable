@@ -446,6 +446,62 @@ function httpRequest(urlStr, opts = {}) {
   const extManifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'extension', 'manifest.json'), 'utf8'));
   ok('extension manifest.json is valid MV3', extManifest.manifest_version === 3 && Array.isArray(extManifest.content_scripts), JSON.stringify(extManifest));
 
+  // Verify pgSync SSL config, managed project pack/unpack, and round-trip restore
+  const pgSync = require('../src/db/pgSync');
+  ok('pgSync disables SSL for Render internal hostname and enables for external',
+    pgSync._internal.sslConfigFor('postgresql://u:p@dpg-abc123-a/workable_db') === false &&
+    typeof pgSync._internal.sslConfigFor('postgresql://u:p@dpg-abc123-a.oregon-postgres.render.com/workable_db') === 'object');
+  const packedProj = pgSync._internal.packManagedProjects();
+  ok('pgSync packs managed projects into gzip buffer', Buffer.isBuffer(packedProj) && packedProj[0] === 0x1f && packedProj[1] === 0x8b);
+  const pgStore = new Map();
+  const fakePgModule = {
+    Pool: class FakePool {
+      on() {}
+      async end() {}
+      async query(sql, params = []) {
+        if (/CREATE TABLE/i.test(sql)) return { rows: [] };
+        if (/INSERT INTO agent_hub_snapshots/i.test(sql)) {
+          const id = sql.includes("'main'") ? 'main' : 'projects';
+          pgStore.set(id, params[0]);
+          return { rows: [] };
+        }
+        if (/SELECT id, data FROM agent_hub_snapshots/i.test(sql)) {
+          return { rows: Array.from(pgStore.entries()).map(([id, data]) => ({ id, data })) };
+        }
+        return { rows: [] };
+      }
+    },
+  };
+  // Inject fake pg in Module._load cleanly for pgSync round-trip
+  const Mod = require('module');
+  const origLoad = Mod._load;
+  Mod._load = function (req, parent, isMain) {
+    if (req === 'pg') return fakePgModule;
+    return origLoad.call(this, req, parent, isMain);
+  };
+  const prevDbUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = 'postgresql://u:p@dpg-test-a/workable_db';
+  try {
+    const backed = await pgSync.runBackupNow({ includeProjects: true });
+    const perPg = db.persistence();
+    ok('pgSync backs up SQLite + projects to Postgres and marks persistence non-ephemeral',
+      backed.ok && pgStore.has('main') && pgStore.has('projects') && perPg.ephemeral === false && perPg.backing === 'postgres',
+      JSON.stringify({ backed, perPg }));
+    db.closeDb();
+    fs.rmSync(db.dbPath(), { force: true });
+    for (const ext of ['-wal', '-shm']) fs.rmSync(db.dbPath() + ext, { force: true });
+    const restored = await pgSync.restoreIfEmpty();
+    db.getDb();
+    ok('pgSync restores deleted local SQLite DB + workers from Postgres snapshot',
+      restored.restored === true && workers.listAll().some(w => w.name === 'ExtWorkerB'),
+      JSON.stringify(restored));
+  } finally {
+    await pgSync.close();
+    if (prevDbUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDbUrl;
+    Mod._load = origLoad;
+  }
+
   apiServer.close();
 
   // Malformed Origin header on booted src/index.js must return 403 (not 500)

@@ -4,6 +4,12 @@ const fs = require('fs');
 const { migrate } = require('./schema');
 
 let _db = null;
+let _txDepth = 0;
+
+function notifyDbWrite() {
+  if (_txDepth > 0) return;
+  try { require('./pgSync').scheduleBackup(); } catch {}
+}
 
 function getDb() {
   if (_db) return _db;
@@ -28,14 +34,25 @@ function closeDb() { if (_db) { try { _db.close(); } catch {} _db = null; } }
 // Helpers
 function row(sql, ...params) { return getDb().prepare(sql).get(...params); }
 function rows(sql, ...params) { return getDb().prepare(sql).all(...params); }
-function run(sql, ...params)  { return getDb().prepare(sql).run(...params); }
-function tx(fn) { return getDb().transaction(fn)(); }
+function run(sql, ...params)  { const r = getDb().prepare(sql).run(...params); if (r && r.changes) notifyDbWrite(); return r; }
+function tx(fn) {
+  _txDepth++;
+  try {
+    return getDb().transaction(fn)();
+  } finally {
+    _txDepth--;
+    if (_txDepth === 0) notifyDbWrite();
+  }
+}
 
 // Is the data directory on storage that survives a restart? (/tmp and the OS temp dir are wiped by PaaS spin-down/redeploy.)
 function persistence() {
   const os = require('os');
   const homeDir = process.env.USERPROFILE || process.env.HOME || os.homedir();
   const dir = path.resolve(process.env.AGENT_DATA_DIR || path.join(homeDir, '.agent-hub'));
+  try {
+    if (require('./pgSync').isEnabled()) return { dataDir: dir, ephemeral: false, backing: 'postgres', reason: null };
+  } catch {}
   const tmp = [path.resolve(os.tmpdir()), '/tmp', '/var/tmp', '/dev/shm'];
   const hit = tmp.find(t => dir === t || dir.startsWith(t + path.sep));
   return { dataDir: dir, ephemeral: !!hit, reason: hit ? `data directory is under ${hit}, which is erased when the host restarts, spins down or redeploys` : null };

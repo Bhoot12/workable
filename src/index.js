@@ -15,25 +15,30 @@ const { get } = require('./db/settings');
 const { startMcpServer, createServer: createMcpHandler } = require('./mcp/server');
 const { setup: setupRoutes } = require('./api/routes');
 const { emit } = require('./events/bus');
+const pgSync = require('./db/pgSync');
 
-// Initialize database
-getDb();
-require('./db/restore').autoRestoreIfEmpty();
+async function start() {
+  // Restore persisted SQLite + project files from Postgres (if DATABASE_URL is set and local DB is empty)
+  await pgSync.restoreIfEmpty();
 
-// Detect a Claude account that has stopped making MCP calls while holding a task.
-// This is intentionally a heuristic, not a claim that Claude itself has crashed.
-const workerRegistry = require('./workers/registry');
-const monitorIntervalMs = Math.max(5000, Number(get('worker_monitor_interval_ms')) || 15000);
-const monitorWorkers = () => {
-  try {
-    workerRegistry.checkForStalledWorkers(Math.max(60000, Number(get('worker_stall_timeout_ms')) || 180000));
-  } catch (error) {
-    console.error('[Worker monitor] Could not check for stalled workers:', error.message);
-  }
-};
-const workerMonitor = setInterval(monitorWorkers, monitorIntervalMs);
-if (typeof workerMonitor.unref === 'function') workerMonitor.unref();
-monitorWorkers();
+  // Initialize database
+  getDb();
+  require('./db/restore').autoRestoreIfEmpty();
+
+  // Detect a Claude account that has stopped making MCP calls while holding a task.
+  // This is intentionally a heuristic, not a claim that Claude itself has crashed.
+  const workerRegistry = require('./workers/registry');
+  const monitorIntervalMs = Math.max(5000, Number(get('worker_monitor_interval_ms')) || 15000);
+  const monitorWorkers = () => {
+    try {
+      workerRegistry.checkForStalledWorkers(Math.max(60000, Number(get('worker_stall_timeout_ms')) || 180000));
+    } catch (error) {
+      console.error('[Worker monitor] Could not check for stalled workers:', error.message);
+    }
+  };
+  const workerMonitor = setInterval(monitorWorkers, monitorIntervalMs);
+  if (typeof workerMonitor.unref === 'function') workerMonitor.unref();
+  monitorWorkers();
 
 const app = express();
 
@@ -121,11 +126,14 @@ if (!IS_PRODUCTION) {
   startMcpServer(mcpPort);
 }
 
-// Generate MCP token on first run
+// Generate or sync MCP token on first run (honors MCP_TOKEN env var so PIN stays constant across restarts)
 const { get: getSetting, set: setSetting } = require('./db/settings');
 const { v4: uuid } = require('uuid');
 
-if (!getSetting('mcp_token')) {
+if (process.env.MCP_TOKEN && process.env.MCP_TOKEN.trim()) {
+  const envTok = process.env.MCP_TOKEN.trim();
+  if (getSetting('mcp_token') !== envTok) setSetting('mcp_token', envTok);
+} else if (!getSetting('mcp_token')) {
   const token = uuid().replace(/-/g, '');
   setSetting('mcp_token', token);
   console.log(`[MCP] Generated token: ${token}`);
@@ -140,20 +148,29 @@ console.log('\n=== Agent Hub started ===');
 console.log(`API: http://0.0.0.0:${apiPort}`);
 console.log(`Data: ${dataDir}\n`);
 { const per = require('./db/index').persistence();
-  if (per.ephemeral) {
+  if (per.backing === 'postgres') {
+    console.log('[Persistence] PostgreSQL snapshot sync enabled (DATABASE_URL). Workers, OAuth tokens, keys, and tasks survive restarts.\n');
+  } else if (per.ephemeral) {
     console.warn('\n[DATA LOSS RISK] ' + per.reason + '.');
     console.warn('[DATA LOSS RISK] Tasks, checkpoints, handoffs, worker accounts and graph memory WILL BE LOST on the next restart.');
-    console.warn('[DATA LOSS RISK] Point AGENT_DATA_DIR at a persistent disk/volume, and download backups from GET /api/backup.\n');
+    console.warn('[DATA LOSS RISK] Point AGENT_DATA_DIR at a persistent disk/volume, or set DATABASE_URL for automatic Postgres persistence.\n');
   } }
 
-// Close the Graphify-8 Python sidecar on shutdown (no orphaned process).
+// Close the Graphify-8 Python sidecar and flush Postgres snapshot on shutdown.
 let shuttingDown = false;
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, async () => {
     if (shuttingDown) return; shuttingDown = true;
-    try { const a = require('./project/autosave'); await Promise.race([a.flushAll(), new Promise(r => setTimeout(r, 8000))]); a.stop(); } catch {} // save pending changes before exit
+    try { const a = require('./project/autosave'); await Promise.race([a.flushAll(), new Promise(r => setTimeout(r, 8000))]); a.stop(); } catch {}
+    try { await Promise.race([pgSync.flushNow(), new Promise(r => setTimeout(r, 8000))]); await pgSync.close(); } catch {}
     try { await require('./graphify/index').shutdown(); } catch {}
     try { httpServer.close(); } catch {}
     process.exit(0);
   });
 }
+}
+
+start().catch(err => {
+  console.error('[Agent Hub] Fatal startup error:', err);
+  process.exit(1);
+});

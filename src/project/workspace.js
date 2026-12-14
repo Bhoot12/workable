@@ -12,6 +12,7 @@ const graphify = require('../graphify/index');
 const { get, set } = require('../db/settings');
 const autosave = (project, fp, action, taskId) => { try { require('./autosave').noteWrite(project, fp, action, taskId); } catch {} }; // continuous background save (summaries, checkpoint, graph)
 const memoryNote = (project, fp, action) => { try { require('../graphify/memory').markChanged(project, fp, action); } catch {} }; // stale-mark summaries on write
+const syncRemoteProjects = () => { try { require('../db/pgSync').scheduleBackup({ includeProjects: true }); } catch {} };
 
 const execFileAsync = promisify(execFile);
 const git = (cwd, args) => execFileAsync('git', args, { cwd, timeout: 15000 });
@@ -85,6 +86,7 @@ async function createFile(projectId, filePath, content, taskId) {
   memoryNote(project, filePath, 'created');
   logFileChange(projectId, taskId, filePath, 'created');
   autosave(project, filePath, 'created', taskId);
+  syncRemoteProjects();
   emit('project:file_created', { projectId, filePath, taskId });
   return { filePath, bytes: content.length };
 }
@@ -117,6 +119,7 @@ async function updateFile(projectId, filePath, content, expectedHash, taskId) {
   memoryNote(project, filePath, 'updated');
   logFileChange(projectId, taskId, filePath, 'updated');
   autosave(project, filePath, 'updated', taskId);
+  syncRemoteProjects();
   emit('project:file_updated', { projectId, filePath, taskId });
   return { filePath, bytes: content.length };
 }
@@ -134,6 +137,7 @@ async function deleteFile(projectId, filePath, taskId) {
   memoryNote(project, filePath, 'deleted');
   logFileChange(projectId, taskId, filePath, 'deleted');
   autosave(project, filePath, 'deleted', taskId);
+  syncRemoteProjects();
   emit('project:file_deleted', { projectId, filePath, taskId });
   return { deleted: filePath, backup };
 }
@@ -217,6 +221,7 @@ function createManagedProject(name) {
   fs.mkdirSync(dir, { recursive: true });
   try { execFileSync('git', ['init'], { cwd: dir, timeout: 10000, stdio: 'ignore' }); } catch { /* git missing: tasks still work, git tools report an error */ }
   run('INSERT INTO projects(id,name,path) VALUES(?,?,?)', id, clean, fs.realpathSync(dir));
+  syncRemoteProjects();
   emit('project:added', { id, name: clean, managed: true });
   return row('SELECT * FROM projects WHERE id=?', id);
 }
