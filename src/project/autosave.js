@@ -18,8 +18,8 @@ const { get } = require('../db/settings');
 const graphify = require('../graphify/index');
 const memory = require('../graphify/memory');
 
-const DEBOUNCE_MS = Number(process.env.AUTOSAVE_DEBOUNCE_MS) || 3000;
-const MAX_WAIT_MS = Number(process.env.AUTOSAVE_MAX_WAIT_MS) || 15000;
+const DEBOUNCE_MS = Number(process.env.AUTOSAVE_DEBOUNCE_MS) || 1000;
+const MAX_WAIT_MS = Number(process.env.AUTOSAVE_MAX_WAIT_MS) || 5000;
 const AUTOSAVE_GRAPH_WAIT_MS = Number(process.env.AUTOSAVE_GRAPH_WAIT_MS) || 5000;
 const CATCHUP_MAX_FILES = 400;
 const IGNORE = /(^|[\\/])(\.git|\.agent|node_modules|__pycache__|\.venv|venv|dist|build|\.next|coverage)([\\/]|$)|\.bak$|~$/;
